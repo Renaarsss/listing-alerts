@@ -1,0 +1,105 @@
+{
+  "settings": {
+    "facebook_every_minutes": 60
+  },
+  "facebook": [
+    {
+      "name": "PS5",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=playstation%205&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "PS5 (short name)",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=ps5&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "PS5 (playstation5)",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=playstation5&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "Xbox Series S",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=xbox%20series%20s&sortBy=creation_time_descend&exact=false",
+      "max_price": 350,
+      "must_contain": []
+    },
+    {
+      "name": "Xbox Series X",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=xbox%20series%20x&sortBy=creation_time_descend&exact=false",
+      "max_price": 550,
+      "must_contain": []
+    },
+    {
+      "name": "Radeon RX",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=radeon%20rx&sortBy=creation_time_descend&exact=false",
+      "max_price": 850,
+      "must_contain": []
+    },
+    {
+      "name": "RTX",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=rtx&sortBy=creation_time_descend&exact=false",
+      "max_price": 950,
+      "must_contain": []
+    },
+    {
+      "name": "GeForce",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=geforce&sortBy=creation_time_descend&exact=false",
+      "max_price": 950,
+      "must_contain": []
+    },
+    {
+      "name": "Bambu Lab",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=bambu%20lab&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "Snapmaker",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=snapmaker&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "JBL PartyBox",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=jbl%20partybox&sortBy=creation_time_descend&exact=false",
+      "max_price": 400,
+      "must_contain": []
+    },
+    {
+      "name": "OLED Hz",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=oled%20hz&sortBy=creation_time_descend&exact=false",
+      "max_price": 500,
+      "must_contain": []
+    },
+    {
+      "name": "Nintendo Switch 2",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=nintendo%20switch%202&sortBy=creation_time_descend&exact=false",
+      "max_price": 400,
+      "must_contain": []
+    },
+    {
+      "name": "DDR5",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=ddr5&sortBy=creation_time_descend&exact=false",
+      "max_price": 400,
+      "must_contain": []
+    },
+    {
+      "name": "iPhone 17 Pro Max",
+      "url": "https://www.facebook.com/marketplace/riga/search?query=iphone%2017%20pro%20max&sortBy=creation_time_descend&exact=false",
+      "max_price": 800,
+      "must_contain": []
+    }
+  ],
+  "ss": [
+    {
+      "name": "ss.com search (paste link)",
+      "url": "PASTE YOUR ss.com SEARCH LINK HERE",
+      "must_contain": []
+    }
+  ],
+  "vinted": []
+}
