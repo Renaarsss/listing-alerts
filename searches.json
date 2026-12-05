@@ -1,105 +1,381 @@
 {
   "settings": {
-    "facebook_every_minutes": 60
+    "price_drop_percent": 5,
+    "late_warning_minutes": 30
   },
-  "facebook": [
+  "ss": [
     {
-      "name": "PS5",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=playstation%205&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
+      "name": "Consoles",
+      "url": "https://www.ss.com/lv/electronics/computers/game-consoles/",
+      "items": [
+        {
+          "name": "PS5",
+          "must_contain": [
+            "ps5",
+            "ps 5",
+            "playstation 5",
+            "playstation5"
+          ],
+          "max_price": 500
+        },
+        {
+          "name": "Xbox Series S",
+          "must_contain": [
+            "xbox series s",
+            "series s"
+          ],
+          "max_price": 350
+        },
+        {
+          "name": "Xbox Series X",
+          "must_contain": [
+            "xbox series x",
+            "series x"
+          ],
+          "max_price": 550
+        },
+        {
+          "name": "Switch 2",
+          "must_contain": [
+            "switch 2",
+            "switch2",
+            "nintendo switch 2"
+          ],
+          "max_price": 400
+        }
+      ]
     },
     {
-      "name": "PS5 (short name)",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=ps5&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
-    },
-    {
-      "name": "PS5 (playstation5)",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=playstation5&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
-    },
-    {
-      "name": "Xbox Series S",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=xbox%20series%20s&sortBy=creation_time_descend&exact=false",
-      "max_price": 350,
-      "must_contain": []
-    },
-    {
-      "name": "Xbox Series X",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=xbox%20series%20x&sortBy=creation_time_descend&exact=false",
-      "max_price": 550,
-      "must_contain": []
-    },
-    {
-      "name": "Radeon RX",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=radeon%20rx&sortBy=creation_time_descend&exact=false",
-      "max_price": 850,
-      "must_contain": []
-    },
-    {
-      "name": "RTX",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=rtx&sortBy=creation_time_descend&exact=false",
-      "max_price": 950,
-      "must_contain": []
-    },
-    {
-      "name": "GeForce",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=geforce&sortBy=creation_time_descend&exact=false",
-      "max_price": 950,
-      "must_contain": []
-    },
-    {
-      "name": "Bambu Lab",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=bambu%20lab&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
-    },
-    {
-      "name": "Snapmaker",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=snapmaker&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
-    },
-    {
-      "name": "JBL PartyBox",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=jbl%20partybox&sortBy=creation_time_descend&exact=false",
-      "max_price": 400,
-      "must_contain": []
-    },
-    {
-      "name": "OLED Hz",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=oled%20hz&sortBy=creation_time_descend&exact=false",
-      "max_price": 500,
-      "must_contain": []
-    },
-    {
-      "name": "Nintendo Switch 2",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=nintendo%20switch%202&sortBy=creation_time_descend&exact=false",
-      "max_price": 400,
-      "must_contain": []
+      "name": "Graphics cards",
+      "url": "https://www.ss.com/lv/electronics/computers/completing-pc/video/",
+      "items": [
+        {
+          "name": "RTX 5090",
+          "must_contain": [
+            "rtx 5090",
+            "rtx5090",
+            " 5090"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 4090",
+          "must_contain": [
+            "rtx 4090",
+            "rtx4090",
+            " 4090"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 5080",
+          "must_contain": [
+            "rtx 5080",
+            "rtx5080",
+            " 5080"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 7900 XTX",
+          "must_contain": [
+            "rx 7900 xtx",
+            "rx 7900xtx",
+            "rx7900 xtx",
+            " 7900 xtx",
+            "rx7900xtx",
+            " 7900xtx"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 4080 Super",
+          "must_contain": [
+            "rtx 4080 super",
+            "rtx 4080super",
+            "rtx4080 super",
+            "rtx4080super",
+            " 4080 super",
+            " 4080super"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 4080",
+          "must_contain": [
+            "rtx 4080",
+            "rtx4080",
+            " 4080"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 5070 Ti",
+          "must_contain": [
+            "rtx 5070 ti",
+            "rtx 5070ti",
+            "rtx5070 ti",
+            "rtx5070ti",
+            " 5070 ti",
+            " 5070ti"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 9070 XT",
+          "must_contain": [
+            "rx 9070 xt",
+            "rx 9070xt",
+            "rx9070 xt",
+            " 9070 xt",
+            "rx9070xt",
+            " 9070xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RX 7900 XT",
+          "must_contain": [
+            "rx 7900 xt",
+            "rx 7900xt",
+            "rx7900 xt",
+            " 7900 xt",
+            "rx7900xt",
+            " 7900xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 3090 Ti",
+          "must_contain": [
+            "rtx 3090 ti",
+            "rtx 3090ti",
+            "rtx3090 ti",
+            "rtx3090ti",
+            " 3090 ti",
+            " 3090ti"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 4070 Ti Super",
+          "must_contain": [
+            "rtx 4070 ti super",
+            "rtx 4070ti super",
+            "rtx4070 ti super",
+            "rtx4070ti super",
+            " 4070 ti super",
+            " 4070ti super"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 9070 GRE",
+          "must_contain": [
+            "rx 9070 gre",
+            "rx 9070gre",
+            "rx9070 gre",
+            " 9070 gre",
+            "rx9070gre",
+            " 9070gre"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RX 9070",
+          "must_contain": [
+            "rx 9070",
+            "rx9070",
+            " 9070"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 4070 Ti",
+          "must_contain": [
+            "rtx 4070 ti",
+            "rtx 4070ti",
+            "rtx4070 ti",
+            "rtx4070ti",
+            " 4070 ti",
+            " 4070ti"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 5070",
+          "must_contain": [
+            "rtx 5070",
+            "rtx5070",
+            " 5070"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 3090",
+          "must_contain": [
+            "rtx 3090",
+            "rtx3090",
+            " 3090"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 4070 Super",
+          "must_contain": [
+            "rtx 4070 super",
+            "rtx 4070super",
+            "rtx4070 super",
+            "rtx4070super",
+            " 4070 super",
+            " 4070super"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 6950 XT",
+          "must_contain": [
+            "rx 6950 xt",
+            "rx 6950xt",
+            "rx6950 xt",
+            " 6950 xt",
+            "rx6950xt",
+            " 6950xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 3080 Ti",
+          "must_contain": [
+            "rtx 3080 ti",
+            "rtx 3080ti",
+            "rtx3080 ti",
+            "rtx3080ti",
+            " 3080 ti",
+            " 3080ti"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 7800 XT",
+          "must_contain": [
+            "rx 7800 xt",
+            "rx 7800xt",
+            "rx7800 xt",
+            " 7800 xt",
+            "rx7800xt",
+            " 7800xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RX 6900 XT",
+          "must_contain": [
+            "rx 6900 xt",
+            "rx 6900xt",
+            "rx6900 xt",
+            " 6900 xt",
+            "rx6900xt",
+            " 6900xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 3080",
+          "must_contain": [
+            "rtx 3080",
+            "rtx3080",
+            " 3080"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 6800 XT",
+          "must_contain": [
+            "rx 6800 xt",
+            "rx 6800xt",
+            "rx6800 xt",
+            " 6800 xt",
+            "rx6800xt",
+            " 6800xt"
+          ],
+          "max_price": 850
+        },
+        {
+          "name": "RTX 4070",
+          "must_contain": [
+            "rtx 4070",
+            "rtx4070",
+            " 4070"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RTX 5060 Ti",
+          "must_contain": [
+            "rtx 5060 ti",
+            "rtx 5060ti",
+            "rtx5060 ti",
+            "rtx5060ti",
+            " 5060 ti",
+            " 5060ti"
+          ],
+          "max_price": 950
+        },
+        {
+          "name": "RX 7700 XT",
+          "must_contain": [
+            "rx 7700 xt",
+            "rx 7700xt",
+            "rx7700 xt",
+            " 7700 xt",
+            "rx7700xt",
+            " 7700xt"
+          ],
+          "max_price": 850
+        }
+      ]
     },
     {
       "name": "DDR5",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=ddr5&sortBy=creation_time_descend&exact=false",
-      "max_price": 400,
-      "must_contain": []
+      "url": "https://www.ss.com/lv/electronics/computers/completing-pc/ram/",
+      "must_contain": [
+        "ddr5"
+      ],
+      "max_price": 400
+    },
+    {
+      "name": "3D printers",
+      "url": "https://www.ss.com/lv/search-result/?q=3d+printer",
+      "items": [
+        {
+          "name": "Bambu Lab",
+          "must_contain": [
+            "bambu"
+          ],
+          "max_price": 500
+        },
+        {
+          "name": "Snapmaker",
+          "must_contain": [
+            "snapmaker"
+          ],
+          "max_price": 500
+        }
+      ]
+    },
+    {
+      "name": "OLED monitors",
+      "url": "https://www.ss.com/lv/electronics/computers/monitors/",
+      "must_contain": [
+        "oled"
+      ],
+      "max_price": 500
     },
     {
       "name": "iPhone 17 Pro Max",
-      "url": "https://www.facebook.com/marketplace/riga/search?query=iphone%2017%20pro%20max&sortBy=creation_time_descend&exact=false",
-      "max_price": 800,
-      "must_contain": []
+      "url": "https://www.ss.com/lv/electronics/phones/mobile-phones/apple/iphone-17-pro-max/",
+      "max_price": 800
     }
-  ],
-  "ss": [
-    {
-      "name": "ss.com search (paste link)",
-      "url": "https://www.ss.com/lv/electronics/computers/completing-pc/video/",
-      "must_contain": []
-    }
-  ],
-  "vinted": []
+  ]
 }

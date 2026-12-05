@@ -1,17 +1,24 @@
 import json, os, re, time, random, hashlib
-from urllib.parse import urlparse, parse_qsl, urljoin
+from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
 TOKEN = os.environ["TG_TOKEN"]
 CHAT = os.environ["TG_CHAT_ID"]
-FB_STATE = os.environ.get("FB_STATE", "").strip()
 SEEN_FILE = "seen.json"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
+PRICES_FILE = "prices.json"
 seen = json.load(open(SEEN_FILE)) if os.path.exists(SEEN_FILE) else {}
+prices = (json.load(open(PRICES_FILE)) if os.path.exists(PRICES_FILE)
+          else {"hist": {}, "last": {}})
 cfg = json.load(open("searches.json"))
+# how long since the previous check? (GitHub sometimes starts runs very late)
+_prev_run = seen.get("last:run")
+lag_min = (time.time() - _prev_run) / 60 if _prev_run else 0
+seen["last:run"] = int(time.time())
+LATE_AFTER = cfg.get("settings", {}).get("late_warning_minutes", 30)
 sent = 0
 
 
@@ -20,7 +27,7 @@ def tg(text):
     try:
         r = requests.post(
             f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-            data={"chat_id": CHAT, "text": text},
+            data={"chat_id": CHAT, "text": text, "disable_web_page_preview": "true"},
             timeout=20,
         )
         if r.status_code != 200:
@@ -56,6 +63,64 @@ def first_number(text):
         return None
 
 
+def to_latvian(text):
+    """Translate Russian text to Latvian (free Google endpoint). None if not Russian or on failure."""
+    if not re.search("[А-Яа-яЁё]", text):
+        return None
+    try:
+        r = requests.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "ru", "tl": "lv", "dt": "t", "q": text},
+            headers={"User-Agent": UA}, timeout=10,
+        )
+        r.raise_for_status()
+        out = "".join(part[0] for part in r.json()[0] if part and part[0])
+        return out.strip() or None
+    except Exception as e:
+        print("translate error:", e)
+        return None
+
+
+def median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def eur(x):
+    return f"{x:.0f}" if abs(x - round(x)) < 0.005 else f"{x:.2f}"
+
+
+def passes(rules, price, title, text):
+    blob = " " + (title + " " + text).lower()  # leading space lets " 4080" match whole numbers only
+    if rules.get("exclude_words") and any(w.lower() in blob for w in rules["exclude_words"]):
+        return False
+    if rules.get("max_price") and price is not None and price > rules["max_price"]:
+        return False
+    if rules.get("min_price") and price is not None and price < rules["min_price"]:
+        return False
+    kws = rules.get("must_contain")
+    if kws and not any(w.lower() in blob for w in kws):
+        return False
+    return True
+
+
+def match(s, title, text):
+    """Which item of this search does the listing belong to?
+    Returns (group_name, rules), or (None, None) if it matches none of the items."""
+    subs = s.get("items")
+    if not subs:
+        return "", s  # a normal search without items: the whole search is one group
+    blob = " " + (title + " " + text).lower()
+    for it in subs:
+        kws = it.get("must_contain")
+        if not kws or any(w.lower() in blob for w in kws):
+            rules = dict(it)
+            rules["exclude_words"] = list(s.get("exclude_words", [])) + list(it.get("exclude_words", []))
+            return it["name"], rules
+    return None, None
+
+
 def process(src, s, items):
     """items: list of (id, title, price, link, text)"""
     global sent
@@ -66,29 +131,81 @@ def process(src, s, items):
     first = key not in seen  # first time we see this search: just record, no alerts
     if first:
         seen[key] = int(time.time())
+    last = prices["last"]
+    drop_pct = cfg.get("settings", {}).get("price_drop_percent", 5)
     now = int(time.time())
+    new_prices = {}
+
     for iid, title, price, link, text in items:
         k = f"{src}:{iid}"
+        grp, rules = match(s, title, text)
+        if grp is None:  # belongs to none of your items: ignore it
+            if k in seen:
+                if now - seen[k] > 86400:
+                    seen[k] = now
+            else:
+                seen[k] = now
+            continue
+        hkey = key if not grp else f"{key}:{grp}"
+        hist = prices["hist"].setdefault(hkey, [])
+        typical = median(hist) if len(hist) >= 15 else None  # needs some history first
+        old = last.get(k)
+        has_price = price is not None and price > 0
+        header = None
+
         if k in seen:
             if now - seen[k] > 86400:  # still listed: refresh daily so it never expires
                 seen[k] = now
-            continue
-        if first:
-            seen[k] = now
-            continue
-        if s.get("max_price") and price is not None and price > s["max_price"]:
-            seen[k] = now
-            continue
-        if s.get("min_price") and price is not None and price < s["min_price"]:
-            seen[k] = now
-            continue
-        kws = s.get("must_contain")
-        if kws and not any(w.lower() in (title + " " + text).lower() for w in kws):
-            seen[k] = now
-            continue
-        if tg(f"[{src}] {s['name']}\n{title}\n{link}"):
+            if has_price:
+                last[k] = price
+            dropped = (not first and has_price and old is not None and price < old
+                       and (old - price) / old * 100 >= drop_pct)
+            if not dropped or not passes(rules, price, title, text):
+                continue
+            header = f"Price drop: {eur(old)} -> {eur(price)} EUR"
+        else:
+            if has_price:
+                last[k] = price
+                new_prices.setdefault(hkey, []).append(price)
+            if first or not passes(rules, price, title, text):
+                seen[k] = now
+                continue
+
+        name, _, rest = title.partition("\n")
+        lv = to_latvian(name)
+        if lv and lv.lower() != name.lower():
+            title = lv + ("\n" + rest if rest else "")
+        msg = (header + "\n" if header else "") + title
+        if typical and has_price:
+            diff = (typical - price) / typical * 100
+            msg += (f"\nTypical: ~{eur(typical)} EUR "
+                    f"({abs(diff):.0f}% {'below' if diff >= 0 else 'above'})")
+        if src == "ss.com":
+            posted = ss_posted(link)
+            if posted:
+                msg += f"\nPosted: {posted}"
+        if lag_min >= LATE_AFTER:
+            msg += f"\nNote: previous check was {lag_min:.0f} min ago, so this alert may be late"
+        if tg(f"{msg}\n{link}"):
             seen[k] = now  # only remembered once the alert was delivered
             sent += 1
+        elif header and old is not None:
+            last[k] = old  # alert failed: try the price drop again next run
+
+    for hk, vals in new_prices.items():
+        h = prices["hist"].setdefault(hk, [])
+        h.extend(vals)
+        del h[:-300]
+
+
+def ss_posted(link):
+    """Read the 'Datums: dd.mm.yyyy hh:mm' line from the ad page, if present."""
+    try:
+        r = requests.get(link, headers={"User-Agent": UA}, timeout=20)
+        m = re.search(r"(?:Datums|Дата):\s*([\d.]+\s+[\d:]+)", r.text)
+        return m.group(1) if m else None
+    except Exception:
+        return None
 
 
 def run_ss(s):
@@ -106,83 +223,17 @@ def run_ss(s):
         tds = tr.find_all("td")
         price = first_number(tds[-1].get_text(" ", strip=True)) if tds else None
         price_txt = tds[-1].get_text(" ", strip=True) if tds else ""
-        title = f"{a.get_text(' ', strip=True)} - {price_txt}".strip(" -")
+        extra = [td.get_text(" ", strip=True) for td in tds[:-1]
+                 if "msga2-o" in (td.get("class") or [])]
+        extra = [e for e in extra if e]
+        title = a.get_text(" ", strip=True)
+        if price_txt:
+            title += f"\nPrice: {price_txt}"
+        if extra:
+            title += "\nDetails: " + " | ".join(extra)
         items.append((iid, title, price, urljoin(s["url"], a["href"]),
                       tr.get_text(" ", strip=True)))
     process("ss.com", s, items)
-
-
-def run_vinted(s):
-    u = urlparse(s["url"])
-    base = f"{u.scheme}://{u.netloc}"
-    params = [(k, v) for k, v in parse_qsl(u.query)
-              if k not in ("time", "search_id", "page")]
-    if not any(k == "order" for k, _ in params):
-        params.append(("order", "newest_first"))
-    params.append(("per_page", "40"))
-    sess = requests.Session()
-    sess.headers.update({"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
-    sess.get(base + "/", timeout=30)  # picks up the session cookie
-    r = sess.get(base + "/api/v2/catalog/items", params=params,
-                 headers={"Accept": "application/json"}, timeout=30)
-    r.raise_for_status()
-    items = []
-    for it in r.json().get("items", []):
-        p = it.get("price")
-        cur = it.get("currency", "")
-        if isinstance(p, dict):
-            cur = p.get("currency_code", cur)
-            p = p.get("amount")
-        price = first_number(p) if p is not None else None
-        title = f"{it.get('title', '')} - {p} {cur}".strip()
-        link = it.get("url") or f"{base}/items/{it['id']}"
-        text = f"{it.get('title', '')} {it.get('brand_title', '')} {it.get('size_title', '')}"
-        items.append((str(it["id"]), title, price, link, text))
-    process("Vinted", s, items)
-
-
-def run_facebook(searches):
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        ctx = browser.new_context(storage_state=json.loads(FB_STATE), locale="en-US")
-        page = ctx.new_page()
-        for s in searches:
-            try:
-                page.goto(s["url"], wait_until="domcontentloaded", timeout=45000)
-                page.wait_for_timeout(5000)
-                if "login" in page.url or "checkpoint" in page.url:
-                    warn("Facebook", "login expired - redo save_login.py and update FB_STATE")
-                    break
-                page.mouse.wheel(0, 2500)
-                page.wait_for_timeout(2000)
-                raw = page.eval_on_selector_all(
-                    'a[href*="/marketplace/item/"]',
-                    "els => els.map(e => ({href: e.href, text: e.innerText}))",
-                )
-                best = {}
-                for it in raw:
-                    m = re.search(r"/marketplace/item/(\d+)", it["href"])
-                    if not m:
-                        continue
-                    if m.group(1) not in best or len(it["text"]) > len(best[m.group(1)]["text"]):
-                        best[m.group(1)] = it
-                items = []
-                for iid, it in best.items():
-                    lines = [l.strip() for l in it["text"].split("\n") if l.strip()]
-                    if not lines:
-                        continue  # image-only link, no info to show
-                    title = " | ".join(lines[:3])
-                    price = first_number(lines[0])
-                    items.append((iid, title, price,
-                                  f"https://www.facebook.com/marketplace/item/{iid}/",
-                                  it["text"]))
-                process("Facebook", s, items)
-            except Exception as e:
-                print("Facebook error:", e)
-                warn("Facebook", str(e)[:150])
-            time.sleep(random.uniform(2, 5))
-        browser.close()
 
 
 for s in cfg.get("ss", []):
@@ -194,24 +245,10 @@ for s in cfg.get("ss", []):
             warn("ss.com", str(e)[:150])
         time.sleep(random.uniform(1, 3))
 
-for s in cfg.get("vinted", []):
-    if s["url"].startswith("http"):
-        try:
-            run_vinted(s)
-        except Exception as e:
-            print("vinted error:", e)
-            warn("Vinted", str(e)[:150])
-        time.sleep(random.uniform(1, 3))
-
-fb = [s for s in cfg.get("facebook", []) if s["url"].startswith("http")]
-fb_every = cfg.get("settings", {}).get("facebook_every_minutes", 60)
-fb_due = time.time() - seen.get("last:facebook", 0) >= fb_every * 60 - 120
-if fb and FB_STATE and fb_due:
-    seen["last:facebook"] = int(time.time())
-    run_facebook(fb)
-
 cutoff = time.time() - 30 * 86400
 seen = {k: v for k, v in seen.items()
         if k.startswith(("seeded:", "warn:", "last:")) or v > cutoff}
 json.dump(seen, open(SEEN_FILE, "w"))
+prices["last"] = {k: v for k, v in prices["last"].items() if k in seen}
+json.dump(prices, open(PRICES_FILE, "w"))
 print(f"done, {sent} new alerts")
