@@ -43,6 +43,15 @@
           ],
           "max_price": 400
         }
+      ],
+      "exclude_words": [
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "куплю"
       ]
     },
     {
@@ -334,6 +343,15 @@
           ],
           "max_price": 850
         }
+      ],
+      "exclude_words": [
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "куплю"
       ]
     },
     {
@@ -342,7 +360,16 @@
       "must_contain": [
         "ddr5"
       ],
-      "max_price": 400
+      "max_price": 400,
+      "exclude_words": [
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "куплю"
+      ]
     },
     {
       "name": "3D printers",
@@ -362,6 +389,15 @@
           ],
           "max_price": 500
         }
+      ],
+      "exclude_words": [
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "куплю"
       ]
     },
     {
@@ -370,12 +406,41 @@
       "must_contain": [
         "oled"
       ],
-      "max_price": 500
+      "max_price": 500,
+      "exclude_words": [
+        " tv",
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "televizor",
+        "куплю",
+        "телевизор"
+      ],
+      "also_contain": [
+        "monitor",
+        "monitors",
+        "monitoru",
+        "монитор",
+        "hz",
+        "gaming"
+      ]
     },
     {
       "name": "iPhone 17 Pro Max",
       "url": "https://www.ss.com/lv/electronics/phones/mobile-phones/apple/iphone-17-pro-max/",
-      "max_price": 800
+      "max_price": 800,
+      "exclude_words": [
+        "nopirksim",
+        "nopirksu",
+        "nopirkšu",
+        "perku",
+        "pērkam",
+        "pērku",
+        "куплю"
+      ]
     }
   ]
 }

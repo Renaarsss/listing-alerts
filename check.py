@@ -102,6 +102,9 @@ def passes(rules, price, title, text):
     kws = rules.get("must_contain")
     if kws and not any(w.lower() in blob for w in kws):
         return False
+    also = rules.get("also_contain")
+    if also and not any(w.lower() in blob for w in also):
+        return False
     return True
 
 
