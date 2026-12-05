@@ -45,13 +45,23 @@
         }
       ],
       "exclude_words": [
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
-        "куплю"
+        "swap",
+        "куплю",
+        "меняю",
+        "обмен"
       ]
     },
     {
@@ -345,13 +355,23 @@
         }
       ],
       "exclude_words": [
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
-        "куплю"
+        "swap",
+        "куплю",
+        "меняю",
+        "обмен"
       ]
     },
     {
@@ -362,13 +382,23 @@
       ],
       "max_price": 400,
       "exclude_words": [
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
-        "куплю"
+        "swap",
+        "куплю",
+        "меняю",
+        "обмен"
       ]
     },
     {
@@ -391,13 +421,23 @@
         }
       ],
       "exclude_words": [
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
-        "куплю"
+        "swap",
+        "куплю",
+        "меняю",
+        "обмен"
       ]
     },
     {
@@ -409,14 +449,24 @@
       "max_price": 500,
       "exclude_words": [
         " tv",
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
+        "swap",
         "televizor",
         "куплю",
+        "меняю",
+        "обмен",
         "телевизор"
       ],
       "also_contain": [
@@ -433,13 +483,23 @@
       "url": "https://www.ss.com/lv/electronics/phones/mobile-phones/apple/iphone-17-pro-max/",
       "max_price": 800,
       "exclude_words": [
+        "apmai",
+        "mainai",
+        "mainisu",
+        "mainu",
+        "mainīšu",
+        "maiņa",
+        "maiņai",
         "nopirksim",
         "nopirksu",
         "nopirkšu",
         "perku",
         "pērkam",
         "pērku",
-        "куплю"
+        "swap",
+        "куплю",
+        "меняю",
+        "обмен"
       ]
     }
   ]

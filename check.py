@@ -95,6 +95,8 @@ def passes(rules, price, title, text):
     blob = " " + (title + " " + text).lower()  # leading space lets " 4080" match whole numbers only
     if rules.get("exclude_words") and any(w.lower() in blob for w in rules["exclude_words"]):
         return False
+    if rules.get("require_price") and price is None:
+        return False
     if rules.get("max_price") and price is not None and price > rules["max_price"]:
         return False
     if rules.get("min_price") and price is not None and price < rules["min_price"]:
