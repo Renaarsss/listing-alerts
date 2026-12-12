@@ -1,5 +1,5 @@
 import json, os, re, time, random, hashlib
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
@@ -122,6 +122,8 @@ def match(s, title, text):
         if not kws or any(w.lower() in blob for w in kws):
             rules = dict(it)
             rules["exclude_words"] = list(s.get("exclude_words", [])) + list(it.get("exclude_words", []))
+            if "require_price" not in rules and s.get("require_price"):
+                rules["require_price"] = True  # search-level setting also applies to each item
             return it["name"], rules
     return None, None
 
@@ -171,7 +173,10 @@ def process(src, s, items):
         else:
             if has_price:
                 last[k] = price
-                new_prices.setdefault(hkey, []).append(price)
+                no_price_rules = {a: b for a, b in rules.items()
+                                  if a not in ("max_price", "min_price")}
+                if passes(no_price_rules, price, title, text):
+                    new_prices.setdefault(hkey, []).append(price)
             if first or not passes(rules, price, title, text):
                 seen[k] = now
                 continue
@@ -185,6 +190,8 @@ def process(src, s, items):
             diff = (typical - price) / typical * 100
             msg += (f"\nTypical: ~{eur(typical)} EUR "
                     f"({abs(diff):.0f}% {'below' if diff >= 0 else 'above'})")
+            if diff >= 50:
+                msg += "\nVery cheap - check condition, and watch for scams"
         if src == "ss.com":
             posted = ss_posted(link)
             if posted:
@@ -213,11 +220,29 @@ def ss_posted(link):
         return None
 
 
+def ss_get(url):
+    """Fetch an ss.com page, trying twice before giving up."""
+    for attempt in (1, 2):
+        try:
+            r = requests.get(url, headers={"User-Agent": UA}, timeout=(10, 30))
+            r.raise_for_status()
+            return r
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(3)
+
+
 def run_ss(s):
-    r = requests.get(s["url"], headers={"User-Agent": UA}, timeout=30)
-    r.raise_for_status()
+    r = ss_get(s["url"])
     soup = BeautifulSoup(r.text, "html.parser")
     items = []
+    # on a category page, only keep ads that belong to that category
+    # (ss.com also shows ads from other categories there, e.g. repair services)
+    cat = None
+    path = urlparse(s["url"]).path
+    if "search-result" not in path and "/lv/" in path:
+        cat = path.split("/lv/", 1)[1].strip("/")
     for tr in soup.select('tr[id^="tr_"]'):
         iid = tr["id"][3:]
         if not iid.isdigit():
@@ -225,13 +250,17 @@ def run_ss(s):
         a = tr.select_one("a.am") or tr.select_one("a[href*='/msg/']")
         if not a:
             continue
+        if cat and cat not in a["href"]:
+            continue
         tds = tr.find_all("td")
         price = first_number(tds[-1].get_text(" ", strip=True)) if tds else None
         price_txt = tds[-1].get_text(" ", strip=True) if tds else ""
         extra = [td.get_text(" ", strip=True) for td in tds[:-1]
                  if "msga2-o" in (td.get("class") or [])]
         extra = [e for e in extra if e]
-        title = a.get_text(" ", strip=True)
+        title = " ".join(a.get_text(" ", strip=True).split())  # one tidy line
+        if len(title) > 110:
+            title = title[:107].rstrip() + "..."
         if price_txt:
             title += f"\nPrice: {price_txt}"
         if extra:
@@ -243,16 +272,21 @@ def run_ss(s):
 
 for s in cfg.get("ss", []):
     if s["url"].startswith("http"):
+        fkey = "fails:" + s["name"]
         try:
             run_ss(s)
+            if seen.get(fkey):
+                seen[fkey] = 0
         except Exception as e:
             print("ss error:", e)
-            warn("ss.com", str(e)[:150])
+            seen[fkey] = seen.get(fkey, 0) + 1
+            if seen[fkey] >= 3:  # one-off timeouts are normal; only warn if it keeps failing
+                warn("ss.com", f"{s['name']} failed {seen[fkey]} runs in a row: {str(e)[:120]}")
         time.sleep(random.uniform(1, 3))
 
 cutoff = time.time() - 30 * 86400
 seen = {k: v for k, v in seen.items()
-        if k.startswith(("seeded:", "warn:", "last:")) or v > cutoff}
+        if k.startswith(("seeded:", "warn:", "last:", "fails:")) or v > cutoff}
 json.dump(seen, open(SEEN_FILE, "w"))
 prices["last"] = {k: v for k, v in prices["last"].items() if k in seen}
 json.dump(prices, open(PRICES_FILE, "w"))

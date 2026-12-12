@@ -74,7 +74,8 @@
         "ремонт",
         "руле",
         "руль"
-      ]
+      ],
+      "require_price": true
     },
     {
       "name": "Graphics cards",
@@ -396,7 +397,8 @@
         "ремонт",
         "руле",
         "руль"
-      ]
+      ],
+      "require_price": true
     },
     {
       "name": "DDR5",
@@ -435,7 +437,8 @@
         "ремонт",
         "руле",
         "руль"
-      ]
+      ],
+      "require_price": true
     },
     {
       "name": "3D printers",
@@ -486,7 +489,8 @@
         "ремонт",
         "руле",
         "руль"
-      ]
+      ],
+      "require_price": true
     },
     {
       "name": "OLED monitors",
@@ -536,7 +540,8 @@
         "монитор",
         "hz",
         "gaming"
-      ]
+      ],
+      "require_price": true
     },
     {
       "name": "iPhone 17 Pro Max",
@@ -572,7 +577,8 @@
         "ремонт",
         "руле",
         "руль"
-      ]
+      ],
+      "require_price": true
     }
   ]
 }
