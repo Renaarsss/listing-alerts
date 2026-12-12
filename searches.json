@@ -45,6 +45,7 @@
         }
       ],
       "exclude_words": [
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -56,12 +57,23 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "куплю",
         "меняю",
-        "обмен"
+        "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль"
       ]
     },
     {
@@ -355,6 +367,7 @@
         }
       ],
       "exclude_words": [
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -366,12 +379,23 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "куплю",
         "меняю",
-        "обмен"
+        "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль"
       ]
     },
     {
@@ -382,6 +406,7 @@
       ],
       "max_price": 400,
       "exclude_words": [
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -393,12 +418,23 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "куплю",
         "меняю",
-        "обмен"
+        "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль"
       ]
     },
     {
@@ -421,6 +457,7 @@
         }
       ],
       "exclude_words": [
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -432,12 +469,23 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "куплю",
         "меняю",
-        "обмен"
+        "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль"
       ]
     },
     {
@@ -449,6 +497,7 @@
       "max_price": 500,
       "exclude_words": [
         " tv",
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -460,13 +509,24 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "televizor",
         "куплю",
         "меняю",
         "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль",
         "телевизор"
       ],
       "also_contain": [
@@ -483,6 +543,7 @@
       "url": "https://www.ss.com/lv/electronics/phones/mobile-phones/apple/iphone-17-pro-max/",
       "max_price": 800,
       "exclude_words": [
+        " vr",
         "apmai",
         "mainai",
         "mainisu",
@@ -494,12 +555,23 @@
         "nopirksu",
         "nopirkšu",
         "perku",
+        "portal",
+        "portāl",
+        "pult",
         "pērkam",
         "pērku",
+        "remont",
+        "sture",
+        "stūr",
         "swap",
         "куплю",
         "меняю",
-        "обмен"
+        "обмен",
+        "портал",
+        "пульт",
+        "ремонт",
+        "руле",
+        "руль"
       ]
     }
   ]
