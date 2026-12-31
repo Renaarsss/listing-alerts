@@ -22,7 +22,10 @@ SKIP = (r"\bp[eē]rku|\bpērkam|куплю|покупаю|скупка|uzpirk"
         r"|\bīrē|\bnoma\b|аренда|прокат")
 
 # Skipped only when cheap: a 40 € "pults" is a controller, a 450 € PS5 "ar 2 pultīm" is a console.
-CONTROLLER = r"\bpult|kontrol+ier|dualsense|gamepad|joy-?con|пульт|джойстик|геймпад|контроллер"
+# Same for a separate disc drive, stand, charger or case, and for old iPads locked with iCloud.
+CONTROLLER = r"disku? lasīt|diskdzin|disc drive|disk drive|дисковод|statīv|подставк|dzesēt|lādēt[āa]j|зарядн|\bpult|kontrol+ier|dualsense|gamepad|joy-?con|пульт|джойстик|геймпад|контроллер"
+
+TABLET_JUNK = r"icloud|rezerves daļ|запчаст|vāciņ|maciņ|чехол|\bcase\b|klaviatūr|клавиатур|keyboard|pencil|s ?pen\b"
 
 HELLO = "Sveiki! Vai {} vēl ir pieejams? "
 
@@ -30,7 +33,7 @@ ITEMS = [
     dict(
         id="ps5", name="PlayStation 5", max=500, pages=[CONSOLES],
         match=r"\bps ?5\b|play ?station ?5", skip_cheap=(CONTROLLER, 150),
-        variants=[("PS5 Pro", r"\bpro\b"), ("PS5 Digital", r"digital|bez disk|без дисковод"), ("PS5", "")],
+        variants=[("PS5 Pro", r"\bpro\b"), ("PS5 Digital", r"digit[aā]l|bez disk|без дисковод"), ("PS5", "")],
         check="controller stick drift, fan noise, account signed out, box or receipt",
         ask=HELLO.format("PS5") + "Vai ir čeks vai garantija, un vai pults darbojas bez stick drift? Vai uz vietas varēšu pārbaudīt? Paldies!",
     ),
@@ -49,7 +52,7 @@ ITEMS = [
     dict(
         id="ddr5", name="DDR5 memory", max=400, pages=[MEMORY],
         match=r"ddr ?-?5\b|ddr ?v\b", skip=r"so-?dimm|laptop|portatīv|klēpjdator|piezīmjdator|ноутбук",
-        by_size={16: 200, 32: 400},  # total GB: limit
+        by_size={8: 100, 16: 200, 32: 400},  # total GB: limit
         check="desktop DIMM and not SODIMM, both sticks the same, exact model on the label",
         ask=HELLO.format("DDR5 atmiņa").replace("pieejams", "pieejama") + "Vai tā ir stacionārajam datoram (DIMM)? Kāds ir precīzs modelis, un vai ir garantija? Paldies!",
     ),
@@ -78,15 +81,15 @@ ITEMS = [
     ),
     dict(
         id="tabultra", name="Galaxy Tab Ultra", max=500, pages=[TABLETS],
-        match=r"tab ?-?s? ?\d{1,2} ?-?ultra|ultra.{0,15}\btab\b", skip=r"^\W*(vāciņ|maciņ|чехол|case\b)",
+        match=r"tab ?-?s? ?\d{1,2} ?-?ultra|ultra.{0,15}\btab\b", skip_cheap=(TABLET_JUNK, 150),
         variants=[(f"Tab S{n} Ultra", rf"s ?{n} ?-?ultra") for n in (12, 11, 10, 9, 8)] + [("Tab Ultra", "")],
         check="screen for burn-in and cracks, S Pen included, Samsung account removed",
         ask=HELLO.format("Galaxy Tab Ultra") + "Cik GB ir atmiņa, un vai S Pen ir komplektā? Vai ekrānam nav plaisu vai izdegumu? Paldies!",
     ),
     dict(
         id="ipad", name='iPad 12.9"/13"', max=500, pages=[TABLETS],
-        match=r"ipad.*(12[.,]9|(pro|air)\W{0,3}13\b|\b13 ?(\"|”|''|-?inch|coll))|12[.,]9.*ipad",
-        variants=[("iPad 13\" M5", r"\bm5\b"), ("iPad 13\" M4", r"\bm4\b"), ("iPad 13\" M3", r"\bm3\b"), ("iPad 12.9\" M2", r"\bm2\b"), ("iPad 12.9\" M1", r"\bm1\b|2021"),
+        match=r"ipad.*(12[.,]9|(pro|air)\W{0,3}13\b|\b13 ?(\"|”|''|-?inch|coll))|12[.,]9.*ipad", skip_cheap=(TABLET_JUNK, 120),
+        variants=[("iPad 13\" M5", r"\bm5\b"), ("iPad 13\" M4", r"\bm4\b"), ("iPad 13\" M3", r"\bm3\b"), ("iPad 12.9\" M2", r"\bm2\b|\b6(\.|th)? ?(gen|paaud)"), ("iPad 12.9\" M1", r"\bm1\b|2021|\b5(\.|th)? ?(gen|paaud)"),
                   ("iPad 12.9\" 2020", r"2020|\b4(\.|th)? ?(gen|paaud)"), ("iPad 12.9\" 2018", r"2018|\b3(\.|rd)? ?(gen|paaud)"),
                   ("iPad 12.9\" 2017", r"2017|\b2(\.|nd)? ?(gen|paaud)"), ("iPad 12.9\" 2015", r"2015|\b1(\.|st)? ?(gen|paaud)"), ("iPad 12.9\"/13\"", "")],
         check="exact generation, storage size, touch in all four corners, iCloud signed out",
