@@ -1,4 +1,4 @@
-"""Watches ss.com for the things in items.py and sends detailed alerts to Telegram.
+"""Watches ss.com, Vita Lombards and Banknote for the things in items.py and sends detailed alerts to Telegram.
 
 Runs once and exits. GitHub Actions starts it every few minutes. No AI, no browser.
 """
@@ -19,6 +19,16 @@ from bs4 import BeautifulSoup
 import items as cfg
 
 SITE = os.environ.get("SS_SITE", "https://www.ss.com")
+VITA_FEED = os.environ.get("VITA_FEED", "https://vitalombards.lv/inc/xmlshop.php")  # their product feed, open to bots
+VITA_EVERY = 55            # minutes between reads. It is a big file and changes slowly
+VITA = "Vita Lombards"
+BANKNOTE = "Banknote"
+BN_SITE = os.environ.get("BN_SITE", "https://veikals.banknote.lv")
+BN_NEW_EVERY = 55          # minutes between looks at the newest products
+BN_FULL_EVERY = 8 * 60     # minutes between full reads, which find price drops and sold items
+# Category numbers with the lowest and highest price to read: consoles, iPhones, iPads, Samsung tablets, speakers, monitors
+BN_FULL = [((60, 328, 329, 330), 120, 900), ((35,), 500, 1400), ((43,), 100, 900), ((44,), 200, 900), ((286,), 90, 500), ((11,), 150, 700)]
+SHOPS = (VITA, BANKNOTE)
 TELEGRAM = os.environ.get("TELEGRAM_API", "https://api.telegram.org")
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 CHAT = str(os.environ.get("TELEGRAM_CHAT_ID", ""))
@@ -49,18 +59,18 @@ web.headers["User-Agent"] = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 
 web.headers["Accept-Language"] = "lv,en;q=0.8"
 
 
-def get(url):
+def get(url, **options):
     time.sleep(PAUSE)
     for attempt in (1, 2):
         try:
-            r = web.get(url, timeout=25)
+            r = web.get(url, timeout=25, **options)
         except requests.RequestException:
             if attempt == 2:
                 raise
             time.sleep(5)
             continue
         if r.status_code in (403, 429):
-            raise Blocked(f"ss.com answered {r.status_code}")
+            raise Blocked(f"{requests.utils.urlparse(url).hostname.removeprefix('www.')} answered {r.status_code}")
         if r.status_code >= 500 and attempt == 1:
             time.sleep(5)
             continue
@@ -123,7 +133,101 @@ def read_ad(url):
     return dict(text=text[:4000] if body else "", listed=listed, photo=photo[0] if photo else None)
 
 
+def read_vita_feed(text):
+    """Every product in stock at Vita Lombards."""
+    ads = []
+    for item in re.findall(r"<item>(.*?)</item>", text, re.S):
+        def tag(name):
+            m = re.search(rf"<{name}>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</{name}>", item, re.S)
+            return tidy(html.unescape(m[1])) if m else ""
+        number = re.search(r"-(\d+)/?$", tag("link"))
+        try:
+            price = round(float(tag("price").replace(",", ".")))
+        except ValueError:
+            continue
+        if not number or tag("in_stock") == "0" or price <= 0:
+            continue
+        ads.append(dict(
+            id=f"vita-{number[1]}", url=tag("link"), title=re.sub(r"\s*\(P\d+\)$", "", tag("name")), region=VITA, price=price,
+            cols=["lietota" if tag("used") == "1" else "jauna"], shop=VITA, photo=tag("image"), delivery=tag("delivery_latvija"),
+        ))
+    return ads
+
+
+CONDITION = {"jauns": "new", "teicams": "excellent condition", "ļoti labs": "very good condition", "labs": "good condition",
+             "vidējs": "average wear", "slikts": "heavy wear",
+             "mazlietots": "lightly used", "lietots": "used", "ilgstoši lietots": "heavily used", "atjaunots": "refurbished"}
+
+
+def page_lines(soup):
+    for el in soup(["script", "style", "noscript"]):
+        el.decompose()
+    return [t for t in (tidy(x) for x in soup.get_text("\n").split("\n")) if t.strip(" :|")]
+
+
+def label_value(lines, label):
+    """The text after a label, on the same line or the next one."""
+    for i, line in enumerate(lines):
+        if line.lower().startswith(label.lower()):
+            rest = line[len(label):].strip(" :|") or (lines[i + 1].strip(" :|") if i + 1 < len(lines) else "")
+            return i, rest[:160]
+    return None, ""
+
+
+def read_banknote_item(p):
+    """One product from Banknote's own product list."""
+    prices = [float(p[k]) for k in ("price", "actual_price") if p.get(k) and float(p[k]) > 0]
+    if not prices:
+        return None
+    category, state = p.get("category") or {}, (p.get("condition_t") or "").strip()
+    term = re.fullmatch(r"(\d+)([md])", p.get("warranty_term") or "")
+    return dict(
+        id=f"bn-{p['id']}", number=int(p["id"]), url=p["url"], title=tidy(p["title"]), region=BANKNOTE, price=round(min(prices)), cols=[], shop=BANKNOTE,
+        photo=BN_SITE + requests.utils.quote(p["img"]) if p.get("img") else None,
+        category=((category.get("title") or {}).get("lv") or ""), cat=category.get("id"),
+        info=dict(branch=(p.get("branche") or {}).get("final_title") or "", condition=CONDITION.get(state.lower(), state),
+                  warranty=f"{term[1]}-{'month' if term[2] == 'm' else 'day'}" if term else None, pickup_only=bool(p.get("not_deliverable"))),
+    )
+
+
+def read_banknote_product(url):
+    """What's in the box and any notes, from the product's own page."""
+    soup = BeautifulSoup(get(url).text, "html.parser")
+    big = soup.find("meta", property="og:image")
+    lines = page_lines(soup)
+    at, included = label_value(lines, "Komplektācija")
+    found = [n for n in (at, label_value(lines, "Stāvoklis")[0]) if n is not None]
+    near = lines[min(found):min(found) + 15] if found else []  # only the product's own lines, not menus or the footer
+    note = next((x for x in near if 5 < len(x) < 200 and re.search(DAMAGE + r"|skrāpēj|skramb", x, re.I) and not re.search(r"\b(nav|bez)\b", x, re.I)), "")
+    return dict(included=included, note=note, sold=any(x.startswith("Prece ir pārdota") for x in lines),
+                photo=requests.compat.urljoin(BN_SITE, big["content"]) if big and big.get("content") else None)
+
+
+def read_vita_product(url):
+    """Branch, condition, warranty and defects from a Vita Lombards product page."""
+    soup = BeautifulSoup(get(url).text, "html.parser")
+    lines = page_lines(soup)
+
+    def value(label):
+        return label_value(lines, label)
+
+    at, wear = value("Nolietojuma pakāpe")
+    near = lines[max(0, at - 30):at + 30] if at is not None else []
+    branch = next((x for x in near if re.fullmatch(r"[^€:]{3,45}\d[\w/ \-]*, ?[A-ZĀČĒĢĪĶĻŅŠŪŽ][^\d,€:]{2,25}", x)), "")
+    warranty = next((m for m in (re.search(r"(\d{1,3}) ?d(?:ien\w*)?\.? garantija", x, re.I) for x in near) if m), None)
+    return dict(
+        text="", listed=None, photo=None, branch=branch, condition=CONDITION.get(wear.lower(), wear), defect=value("Prece ar defektu")[1],
+        warranty=f"{warranty[1]}-day" if warranty else None, box=value("Ir oriģinālā kaste")[1].lower() == "jā",
+        charger=value("Ir lādētājs")[1].lower(), free_delivery=any(x.lower().startswith("bezmaksas piegāde") for x in near),
+    )
+
+
 # ---------------------------------------------------------------- matching
+
+# Banknote categories that are never the item itself: games, laptops, TVs, cases, accessories
+BN_WRONG = r"spēles|portat|televizor|vāciņ|aksesuār|austiņ|pulksteņ"
+BN_NOT_PARTS = r"portat|stacionār|telefon|viedtālr|konsol|televizor|spēles"
+
 
 def has(pattern, text):
     return bool(pattern) and re.search(pattern, text, re.I) is not None
@@ -155,7 +259,14 @@ def classify(ad, page, limits):
     if has(cfg.SKIP, ad["title"]) or ad["price"] is None:
         return None
     for item in cfg.ITEMS:
-        if page not in item["pages"] or (item["match"] and not has(item["match"], text)) or has(item.get("skip"), text):
+        if page in SHOPS:  # a shop has everything in one list, so names are checked more strictly
+            if not has(item.get("shop_match") or item["match"], text) or has(item.get("shop_skip"), text) or has(item.get("skip"), text):
+                continue
+            if has(BN_NOT_PARTS if item.get("gpu") or item.get("by_size") else BN_WRONG, ad.get("category", "")):
+                continue
+            if ("shop_only" in item and ad.get("category") != "Monitori" and not has(item["shop_only"], text)) or (ad["price"] < item.get("shop_min", 0) and not has(cfg.STORAGE, text)):
+                continue
+        elif page not in item["pages"] or (item["match"] and not has(item["match"], text)) or has(item.get("skip"), text):
             continue
         if "skip_cheap" in item and has(item["skip_cheap"][0], ad["title"]) and ad["price"] < item["skip_cheap"][1]:
             continue
@@ -232,7 +343,30 @@ def notes(ad, details, info, usual):
     m = re.search(MISSING, text, re.I)
     if m:
         bad.append(f"something missing: “{tidy(m[0])}”")
-    if usual and ad["price"] < usual * TOO_CHEAP / 100:
+    if ad.get("shop"):
+        if details.get("warranty"):
+            good.append(f"{details['warranty']} warranty")
+        if details.get("box"):
+            good.append("original box")
+        if details.get("charger") == "jā":
+            good.append("charger included")
+        elif details.get("charger") == "nē":
+            bad.append("no charger")
+        if details.get("included"):
+            good.append(f"included: “{details['included']}”")
+        if details.get("note"):
+            bad.append(f"note from the shop: “{details['note']}”")
+        if details.get("sold"):
+            bad.append("the shop's page says it's already sold")
+        if details.get("pickup_only"):
+            bad.append("no delivery, only pickup at the branch")
+        else:
+            good.append("free delivery to a parcel locker" if details.get("free_delivery") else f"delivery {ad['delivery']} €" if ad.get("delivery") else "can be delivered")
+        if details.get("defect"):
+            bad.append(f"damage noted by the shop: “{details['defect']}”")
+        elif usual and ad["price"] < usual * TOO_CHEAP / 100:
+            bad.append("price is far below normal, so read the shop's notes carefully")
+    elif usual and ad["price"] < usual * TOO_CHEAP / 100:
         bad.append("price is far below normal. Broken, locked or a scam is likely, so only buy in person")
     elif not usual and info["limit"] and ad["price"] < info["limit"] * 0.3:
         bad.append("suspiciously cheap. Check it in person before paying")
@@ -249,8 +383,9 @@ def compare(ad, info, seen):
         same = [s for s in same if s["p"] >= middle * TOO_CHEAP / 100]
     prices = sorted(s["p"] for s in same)
     usual = round(statistics.median(prices)) if len(prices) >= 3 else None
-    cheaper = [s for s in same if s["p"] < ad["price"]]
-    next_up = min((s for s in same if s["p"] >= ad["price"]), key=lambda s: s["p"], default=None)
+    here = [s for s in same if not s.get("gone")]  # still for sale
+    cheaper = [s for s in here if s["p"] < ad["price"]]
+    next_up = min((s for s in here if s["p"] >= ad["price"]), key=lambda s: s["p"], default=None)
     return dict(n=len(prices), usual=usual, cheaper=cheaper, next=next_up)
 
 
@@ -288,14 +423,14 @@ def build_alert(ad, info, details, cmp, old_price):
     good, bad = notes(ad, details, info, usual)
     scam = any("far below" in b or "suspiciously" in b for b in bad)
     great = under_limit >= GOOD_UNDER_LIMIT or (under_usual or 0) >= GOOD_UNDER_USUAL
-    broken = any(b.startswith("damage") for b in bad)
+    broken = any(b.startswith(("damage", "note from")) for b in bad)
     head = "⚠️ Be careful" if scam else "🛠 Cheap, but damaged" if great and broken else "🔥 Really good deal" if great else "📉 Price drop" if old_price else "🔔 New"
 
     km, _ = distance(ad["region"])
-    place = (ad["region"] or "place not given") + (f" (~{km} km)" if km else "")
+    place = " · ".join(x for x in (ad["region"] or "place not given", details.get("branch")) if x) + (f" (~{km} km)" if km else "")
     state = next((s for c in ad["cols"] for k, s in (("jaun", "new"), ("lietot", "used")) if c.lower().startswith(k)), "")
     lines = [f"<b>{head}: {e(info['variant'])} · {euro(price)}</b>",
-             e(" · ".join(x for x in (place, state, when(details["listed"])) if x)), ""]
+             e(" · ".join(x for x in (place, state, details.get("condition"), when(details["listed"])) if x)), ""]
     if old_price:
         lines.append(f"📉 Was {euro(old_price)}, now {euro(old_price - price)} less")
     if limit and not info["item"].get("only_if_below_usual"):
@@ -354,7 +489,7 @@ HELP = ("<b>Commands</b> (answered at the next check)\n"
 
 
 def show_list(state):
-    out = ["<b>Watching on ss.com</b>"]
+    out = ["<b>Watching on ss.com, at Vita Lombards and at Banknote</b>"]
     for it in cfg.ITEMS:
         lim = state["limits"].get(it["id"], it["max"])
         rule = f"{it['only_if_below_usual']}%+ below usual" if it.get("only_if_below_usual") else "limit per model" if lim is None else f"up to {euro(lim)}"
@@ -365,11 +500,11 @@ def show_list(state):
 
 
 def show_deals(state):
-    out = ["<b>Cheapest now, near Riga</b>"]
+    out = ["<b>Cheapest now, near Riga or with delivery</b>"]
     for it in cfg.ITEMS:
         if it["id"] in state["off"]:
             continue
-        near = [s for s in state["ads"].values() if s.get("i") == it["id"] and distance(s["r"])[1] and datetime.fromisoformat(s["l"]) > NOW - timedelta(days=14)]
+        near = [s for s in state["ads"].values() if s.get("i") == it["id"] and not s.get("gone") and (s["r"] in SHOPS or distance(s["r"])[1]) and datetime.fromisoformat(s["l"]) > NOW - timedelta(days=14)]
         if near:
             s = min(near, key=lambda s: s["p"])
             out.append(f"• {html.escape(s['v'])}: <a href=\"{html.escape(s['u'])}\">{euro(s['p'])}</a>, {html.escape(s['r'])}")
@@ -409,7 +544,7 @@ def handle_commands(state):
 # ---------------------------------------------------------------- one check
 
 def load_state():
-    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={})
+    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={}, vita=None, bn_new=None, bn_full=None, bn_last=0)
     try:
         base.update(json.loads(STATE_FILE.read_text("utf-8")))
     except FileNotFoundError:
@@ -433,6 +568,98 @@ def warn_once_a_day(state, kind, text):
             state["warned"][kind] = NOW.isoformat()
 
 
+def remember(ad, info, seen):
+    """Stores an ad. Returns (is it new, the old price if it got cheaper)."""
+    old, key = seen.get(ad["id"]), "" if ad.get("shop") else title_key(ad)
+    twin = next((s for i, s in seen.items() if i != ad["id"] and same_text(s, ad) and s.get("v") == info["variant"]), None) if old is None and key else None
+    before = (old or twin or {}).get("p")
+    seen[ad["id"]] = dict(t=(old or {}).get("t", NOW.isoformat()), l=NOW.isoformat(), p=ad["price"], i=info["item"]["id"],
+                          v=info["variant"], r=ad["region"], u=ad["url"], k=key, c=ad.get("cat"))
+    return old is None and twin is None, before if before and ad["price"] <= before * 0.97 else None
+
+
+def due(last, minutes):
+    return not last or NOW - datetime.fromisoformat(last) >= timedelta(minutes=minutes)
+
+
+def keep_matches(products, shop, state):
+    fresh = []
+    for ad in products:
+        info = classify(ad, shop, state["limits"])
+        if info:
+            new, dropped = remember(ad, info, state["ads"])
+            if new or dropped:
+                fresh.append((ad, info, dropped))
+    return fresh
+
+
+def banknote_page(**query):
+    answer = get(f"{BN_SITE}/lv/filter-products", params=query, headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"}).json()
+    return [ad for ad in map(read_banknote_item, answer.get("data") or []) if ad], int(answer.get("last_page") or 1)
+
+
+def check_banknote(state, report):
+    if not due(state["bn_new"], BN_NEW_EVERY):
+        return False, []
+    state["bn_new"] = NOW.isoformat()
+    first, products, seen = BANKNOTE not in state["ready"], {}, state["ads"]
+
+    # The newest products of the whole shop, back to the last one already known.
+    for n in range(1, 2 if first else 6):
+        ads, _ = banknote_page(page=n, per_page=30)
+        products.update((ad["id"], ad) for ad in ads if ad["number"] > state["bn_last"])
+        if not ads or min(ad["number"] for ad in ads) <= state["bn_last"]:
+            break
+    report[BANKNOTE] = len(ads) if n == 1 else len(products)
+    if not products and not ads:
+        state["empty"][BANKNOTE] = state["empty"].get(BANKNOTE, 0) + 1
+        return False, []
+    newest = max([state["bn_last"]] + [ad["number"] for ad in products.values()])
+
+    if first or due(state["bn_full"], BN_FULL_EVERY):
+        for numbers, low, high in BN_FULL:
+            here, n, last = {}, 1, 1
+            while n <= min(last, 10):
+                ads, last = banknote_page(page=n, per_page=30, categories_id=",".join(map(str, numbers)), min_price=low, max_price=high, sort=2)
+                here.update((ad["id"], ad) for ad in ads)
+                n += 1
+            if last <= 10:
+                for i, s in seen.items():
+                    if s.get("r") == BANKNOTE and s.get("c") in numbers and low <= s["p"] <= high and i not in here:
+                        s["gone"] = True
+            products.update(here)
+        state["bn_full"] = NOW.isoformat()
+        report[BANKNOTE] = len(products)
+
+    fresh = keep_matches(products.values(), BANKNOTE, state)
+    state["bn_last"] = newest
+    state["empty"].pop(BANKNOTE, None)
+    if first:
+        state["ready"].append(BANKNOTE)
+    return first, fresh
+
+
+def check_vita(state, report):
+    if not due(state["vita"], VITA_EVERY):
+        return False, []
+    state["vita"] = NOW.isoformat()
+    first, seen = VITA not in state["ready"], state["ads"]
+    products = read_vita_feed(get(VITA_FEED).text)
+    report[VITA] = len(products)
+    if len(products) < 100:  # an empty or broken feed, not a sold-out shop
+        state["empty"][VITA] = state["empty"].get(VITA, 0) + 1
+        return False, []
+    state["empty"].pop(VITA, None)
+    here = {p["id"] for p in products}
+    for i, s in seen.items():
+        if s.get("r") == VITA and i not in here:
+            s["gone"] = True
+    fresh = keep_matches(products, VITA, state)
+    if first:
+        state["ready"].append(VITA)
+    return first, fresh
+
+
 def check_page(page, state, report):
     first = page not in state["ready"]
     seen, fresh, total = state["ads"], [], 0
@@ -454,12 +681,8 @@ def check_page(page, state, report):
                 else:
                     old["l"] = NOW.isoformat()
                 continue
-            twin = next((s for i, s in seen.items() if i != ad["id"] and same_text(s, ad) and s.get("v") == info["variant"]), None) if old is None else None
-            before = (old or twin or {}).get("p")
-            seen[ad["id"]] = dict(t=(old or {}).get("t", NOW.isoformat()), l=NOW.isoformat(), p=ad["price"], i=info["item"]["id"],
-                                  v=info["variant"], r=ad["region"], u=ad["url"], k=title_key(ad))
-            dropped = before if before and ad["price"] <= before * 0.97 else None
-            if dropped or (old is None and twin is None):
+            new, dropped = remember(ad, info, seen)
+            if new or dropped:
                 fresh.append((ad, info, dropped))
         if new_here <= len(ads) / 2:
             break  # newest ads come first, so the rest is already known
@@ -479,7 +702,9 @@ def wanted(ad, info, dropped, state):
     if info["limit"] and ad["price"] > info["limit"]:
         return False
     km, near = distance(ad["region"])
-    if km is None:
+    if ad.get("shop"):
+        near = True  # delivered all over Latvia
+    elif km is None:
         if ad["region"]:
             return False  # too far away
         near = True  # no place given, better to show it
@@ -512,6 +737,7 @@ def run(state):
     handle_commands(state)
     pages = list(dict.fromkeys(p for it in cfg.ITEMS if it["id"] not in state["off"] for p in it["pages"]))
     report, alerts, baseline, was_new, blocked = {}, [], [], not state["ready"], None
+    ready_before = list(state["ready"])
     for page in pages:
         try:
             first, fresh = check_page(page, state, report)
@@ -523,12 +749,27 @@ def run(state):
             report[page] = None
             continue
         (baseline if first else alerts).extend(fresh)
+    started = [p for p in report if p in state["ready"] and p not in ready_before]
+    for shop, check in ((VITA, check_vita), (BANKNOTE, check_banknote)):
+        try:
+            first, fresh = check(state, report)
+            (baseline if first else alerts).extend(fresh)
+            started += [shop] if first else []
+        except (Blocked, requests.RequestException) as err:
+            print(f"{shop}: {err if isinstance(err, Blocked) else type(err).__name__}")
+            state["empty"][shop] = state["empty"].get(shop, 0) + 1
 
     sent = 0
     good = sorted((a for a in alerts if wanted(*a, state)), key=lambda a: a[0]["price"])
     for ad, info, dropped in good[:MAX_ALERTS]:
         details = dict(text="", listed=None, photo=None)
-        if not blocked:
+        details.update(ad.get("info", {}))
+        if ad.get("shop"):
+            try:
+                details.update((read_vita_product if ad["shop"] == VITA else read_banknote_product)(ad["url"]))
+            except (Blocked, requests.RequestException) as err:
+                print(f"{ad['id']}: {type(err).__name__}")
+        elif not blocked:
             try:
                 details = read_ad(ad["url"])
             except Blocked as err:
@@ -538,8 +779,10 @@ def run(state):
         if has(info["item"].get("skip"), details["text"]):
             continue
         text = build_alert(ad, info, details, compare(ad, info, state["ads"]), dropped)
-        buttons = [[{"text": "Open ad", "url": ad["url"]}, {"text": "Copy message to seller", "copy_text": {"text": info["item"]["ask"][:256]}}]]
-        if send(text, buttons, details["photo"]):
+        buttons = [[{"text": f"Open at {ad['shop']}" if ad.get("shop") else "Open ad", "url": ad["url"]}]]
+        if not ad.get("shop"):
+            buttons[0].append({"text": "Copy message to seller", "copy_text": {"text": info["item"]["ask"][:256]}})
+        if send(text, buttons, details["photo"] or ad.get("photo")):
             sent += 1
         else:
             state["ads"].pop(ad["id"], None)  # try this one again next time
@@ -550,18 +793,21 @@ def run(state):
         print(blocked)
         warn_once_a_day(state, "blocked", f"⚠️ {blocked}, so this check stopped early. I'll try again at the next one.")
 
-    if baseline:
+    if started:
         now_good = sorted((b for b in baseline if wanted(b[0], b[1], None, state)), key=lambda b: (b[1]["item"]["id"], b[0]["price"]))
-        lines = ["<b>ss.com watch is running</b>" if was_new else "<b>New categories added</b>",
-                 f"Read {sum(n or 0 for n in report.values())} ads in {len(report)} categories. From now on you only get new ads and price drops."]
+        names = ", ".join(p.split("/")[-1] for p in started)
+        lines = ["<b>The watch is running</b>" if was_new else f"<b>Now also watching: {html.escape(names)}</b>",
+                 f"Read {euro(sum(report.get(p) or 0 for p in started))[:-2]} ads. From now on you only get new ones and price drops."]
         if now_good:
             lines += ["", "<b>Already within your limits:</b>"]
             lines += [short_line(a, i) for a, i, _ in now_good[:25]]
-        send("\n".join(lines + ["", HELP]))
+        else:
+            lines += ["", "Nothing there is within your limits right now."]
+        send("\n".join(lines + (["", HELP] if was_new else [])))
 
-    broken = [p.split("/")[-1] for p, n in state["empty"].items() if n >= 3 and p in pages]
+    broken = [p.split("/")[-1] for p, n in state["empty"].items() if n >= 3 and p in [*pages, *SHOPS]]
     if broken:
-        warn_once_a_day(state, "layout", f"⚠️ I can't read these ss.com categories: {', '.join(broken)}. The page layout may have changed.")
+        warn_once_a_day(state, "layout", f"⚠️ I can't read these right now: {', '.join(broken)}. The page may have changed.")
 
 
 if __name__ == "__main__":
