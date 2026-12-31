@@ -43,7 +43,7 @@ KEEP_DAYS = 45            # how long ads are remembered for price comparison
 GOOD_UNDER_LIMIT = 25     # % under your limit that counts as a really good deal
 GOOD_UNDER_USUAL = 20     # % under the usual price that counts as a really good deal
 TOO_CHEAP = 45            # below this % of the usual price an ad gets a scam warning
-QUIET = (23, 7)           # alerts between these hours arrive without sound
+QUIET = [[9, 18]]           # alerts between these hours arrive without sound. Change it with /quiet in Telegram
 
 NOW = datetime.now(RIGA)
 
@@ -488,9 +488,16 @@ def telegram(method, **data):
     return answer
 
 
+def is_quiet(hour):
+    return any(a <= hour < b if a < b else hour >= a or hour < b for a, b in QUIET)
+
+
+def quiet_text():
+    return "Without sound: " + ", ".join(f"{a:02}:00-{b:02}:00" for a, b in QUIET) if QUIET else "Sound is always on"
+
+
 def send(text, buttons=None, photo=None):
-    start, end = QUIET
-    data = dict(chat_id=CHAT, parse_mode="HTML", disable_notification=NOW.hour >= start or NOW.hour < end)
+    data = dict(chat_id=CHAT, parse_mode="HTML", disable_notification=is_quiet(NOW.hour))
     if buttons:
         data["reply_markup"] = {"inline_keyboard": buttons}
     if photo and len(re.sub(r"<[^>]+>", "", text)) < 1000 and telegram("sendPhoto", photo=photo, caption=text, **data).get("ok"):
@@ -504,7 +511,7 @@ def send(text, buttons=None, photo=None):
 
 HELP = ("<b>Commands</b> (answered at the next check)\n"
         "/list – what I watch and your limits\n/max ps5 450 – change a limit\n/off oled, /on oled – pause or resume an item\n"
-        "/skip word, /unskip word – hide ads with a word in the title\n/deals – cheapest ads right now\n/gpu – graphics card limits and prices")
+        "/skip word, /unskip word – hide ads with a word in the title\n/deals – cheapest ads right now\n/gpu – graphics card limits and prices\n/quiet 9-18 – hours without sound, /quiet off – always with sound")
 
 
 def show_list(state):
@@ -513,6 +520,7 @@ def show_list(state):
         lim = state["limits"].get(it["id"], it["max"])
         rule = f"{cfg.GPU_BELOW}%+ below the real selling price, see /gpu" if it.get("gpu") else "limit per model" if lim is None else f"up to {euro(lim)}"
         out.append(f"{'⏸' if it['id'] in state['off'] else '•'} <code>{it['id']}</code> {html.escape(it['name'])}: {rule}")
+    out.append(quiet_text())
     if state["skip"]:
         out.append("Also skipping: " + html.escape(", ".join(state["skip"])))
     return "\n".join(out)
@@ -563,6 +571,14 @@ def handle_commands(state):
             send(show_list(state))
         elif cmd == "deals":
             send(show_deals(state))
+        elif cmd == "quiet" and args:
+            hours = [[int(a), int(b)] for a, b in re.findall(r"\b(\d{1,2})(?::00)? ?[-–] ?(\d{1,2})(?::00)?\b", " ".join(args))]
+            hours = [[a, b % 24] for a, b in hours if a < 24 and b <= 24 and a != b % 24]
+            if hours or args[0] == "off":
+                state["quiet"] = QUIET[:] = hours
+                send(quiet_text() + ".")
+            else:
+                send("Write it like this: /quiet 9-18, or two times: /quiet 9-18 23-7")
         elif cmd == "gpu":
             send(show_gpus(state, "RTX"))
             send(show_gpus(state, "RX"))
@@ -583,7 +599,7 @@ def handle_commands(state):
 # ---------------------------------------------------------------- one check
 
 def load_state():
-    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={}, vita=None, bn_new=None, bn_full=None, bn_last=0, gpu=None)
+    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={}, vita=None, bn_new=None, bn_full=None, bn_last=0, gpu=None, quiet=None)
     try:
         base.update(json.loads(STATE_FILE.read_text("utf-8")))
     except FileNotFoundError:
@@ -769,6 +785,8 @@ def short_line(ad, info):
 
 
 def run(state):
+    if state["quiet"] is not None:
+        QUIET[:] = state["quiet"]
     handle_commands(state)
     pages = list(dict.fromkeys(p for it in cfg.ITEMS if it["id"] not in state["off"] for p in it["pages"]))
     report, alerts, baseline, was_new, blocked = {}, [], [], not state["ready"], None
