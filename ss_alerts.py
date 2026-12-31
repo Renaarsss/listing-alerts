@@ -234,12 +234,21 @@ def has(pattern, text):
 
 
 def gpu_model(brand, text):
-    numbers = "30[89]0|40[6-9]0|50[6-9]0" if brand == "RTX" else r"(?:68|69|77|78|79|90)[05-9]0"
+    """The exact model, with the memory where it changes the price a lot. None if it's not in GPU_SOLD."""
+    numbers = "30[89]0|40[789]0|50[6-9]0" if brand == "RTX" else "6800|69[05]0|7800|7900|90[67]0"
     m = re.search(rf"(?<!\d)({numbers})(?!\d)[\s\-]*(?:(ti[\s\-]*super|ti|super|xtx|xt|gre)(?![a-z]))?", text.lower())
     if not m:
         return None
     end = {"tisuper": " Ti Super", "ti": " Ti", "super": " Super", "xtx": " XTX", "xt": " XT", "gre": " GRE"}.get(re.sub(r"[\s\-]", "", m[2] or ""), "")
-    return f"{brand} {m[1]}{end}"
+    model = f"{brand} {m[1]}{end}"
+    if f"{model} 16GB" in cfg.GPU_SOLD:
+        # Memory is written as "16GB", "16G", 16384 or 16000. If it's not given, count it as the cheaper 8 GB card.
+        model += " 16GB" if re.search(r"(?<!\d)16 ?gb?\b|(?<!\d)16(384|000)(?!\d)", text, re.I) else " 8GB"
+    return model if model in cfg.GPU_SOLD else None
+
+
+def gpu_limit(model):
+    return int(round(cfg.GPU_SOLD[model] * (100 - cfg.GPU_BELOW) / 100, -1))
 
 
 def memory_size(ad):
@@ -275,6 +284,7 @@ def classify(ad, page, limits):
             variant = gpu_model(item["gpu"], text)
             if not variant:
                 continue
+            limit = gpu_limit(variant)
         elif item.get("by_size"):
             size = memory_size(ad)
             if not size:
@@ -290,7 +300,7 @@ def classify(ad, page, limits):
         custom = limits.get(item["id"])
         if custom:
             limit = min(custom, limit) if item.get("by_size") or item["max"] is None else custom
-        return dict(item=item, variant=variant, limit=limit)
+        return dict(item=item, variant=variant, limit=limit, sold=cfg.GPU_SOLD.get(variant), custom=custom)
     return None
 
 
@@ -328,7 +338,7 @@ def notes(ad, details, info, usual):
         good.append(f"{tidy(m[1])} print hours")
     m = re.search(WARRANTY, text, re.I)
     if m:
-        no = re.search(r"\b(bez|nav|без|нет)\s*$", text[:m.start()], re.I)
+        no = re.search(r"\b(bez|nav|без|нет)\s*$", text[:m.start()], re.I) or re.match(r"\W{0,3}(vairs )?(nav|beigusies|нет|закончилась)\b", text[m.end():], re.I)
         (bad if no else good).append("no warranty" if no else f"warranty mentioned: “{around(text, m, 25)}”")
     if re.search(r"\bček[su]?\b|(?<!без )\bчек\b|receipt", text, re.I) and not re.search(r"\bbez čeka", text, re.I):
         good.append("receipt mentioned")
@@ -373,6 +383,13 @@ def notes(ad, details, info, usual):
     if details["listed"] is not None and not details["text"]:
         bad.append("the ad has almost no description")
     return good, bad
+
+
+def is_great(price, info, usual):
+    """A really good deal. For graphics cards the real selling price decides, for the rest your limit and the usual price."""
+    if info.get("sold"):
+        return price <= info["sold"] * (100 - GOOD_UNDER_USUAL) / 100
+    return bool(info["limit"] and price <= info["limit"] * (100 - GOOD_UNDER_LIMIT) / 100) or bool(usual and price <= usual * (100 - GOOD_UNDER_USUAL) / 100)
 
 
 def compare(ad, info, seen):
@@ -420,9 +437,9 @@ def build_alert(ad, info, details, cmp, old_price):
     price, limit, usual = ad["price"], info["limit"], cmp["usual"]
     under_limit = round((limit - price) / limit * 100) if limit else 0
     under_usual = round((usual - price) / usual * 100) if usual else None
-    good, bad = notes(ad, details, info, usual)
+    good, bad = notes(ad, details, info, info.get("sold") or usual)
     scam = any("far below" in b or "suspiciously" in b for b in bad)
-    great = under_limit >= GOOD_UNDER_LIMIT or (under_usual or 0) >= GOOD_UNDER_USUAL
+    great = is_great(price, info, usual)
     broken = any(b.startswith(("damage", "note from")) for b in bad)
     head = "⚠️ Be careful" if scam else "🛠 Cheap, but damaged" if great and broken else "🔥 Really good deal" if great else "📉 Price drop" if old_price else "🔔 New"
 
@@ -433,7 +450,9 @@ def build_alert(ad, info, details, cmp, old_price):
              e(" · ".join(x for x in (place, state, details.get("condition"), when(details["listed"])) if x)), ""]
     if old_price:
         lines.append(f"📉 Was {euro(old_price)}, now {euro(old_price - price)} less")
-    if limit and not info["item"].get("only_if_below_usual"):
+    if info.get("sold"):
+        lines.append(f"💶 {round((info['sold'] - price) / info['sold'] * 100)}% below what it sells for used, about {euro(info['sold'])} (eBay, {cfg.GPU_DATE})")
+    elif limit:
         lines.append(f"💶 {euro(limit - price)} ({under_limit}%) under your {euro(limit)} limit" if price < limit else f"💶 Exactly at your {euro(limit)} limit")
     if usual:
         gap = f"{under_usual}% below" if under_usual > 0 else "same as" if under_usual == 0 else f"{-under_usual}% above"
@@ -485,17 +504,34 @@ def send(text, buttons=None, photo=None):
 
 HELP = ("<b>Commands</b> (answered at the next check)\n"
         "/list – what I watch and your limits\n/max ps5 450 – change a limit\n/off oled, /on oled – pause or resume an item\n"
-        "/skip word, /unskip word – hide ads with a word in the title\n/deals – cheapest ads right now")
+        "/skip word, /unskip word – hide ads with a word in the title\n/deals – cheapest ads right now\n/gpu – graphics card limits and prices")
 
 
 def show_list(state):
     out = ["<b>Watching on ss.com, at Vita Lombards and at Banknote</b>"]
     for it in cfg.ITEMS:
         lim = state["limits"].get(it["id"], it["max"])
-        rule = f"{it['only_if_below_usual']}%+ below usual" if it.get("only_if_below_usual") else "limit per model" if lim is None else f"up to {euro(lim)}"
+        rule = f"{cfg.GPU_BELOW}%+ below the real selling price, see /gpu" if it.get("gpu") else "limit per model" if lim is None else f"up to {euro(lim)}"
         out.append(f"{'⏸' if it['id'] in state['off'] else '•'} <code>{it['id']}</code> {html.escape(it['name'])}: {rule}")
     if state["skip"]:
         out.append("Also skipping: " + html.escape(", ".join(state["skip"])))
+    return "\n".join(out)
+
+
+def show_gpus(state, brand):
+    """Limit, real selling price and cheapest current ad for every graphics card."""
+    out = [f"<b>{brand} cards: your limit / sells for / cheapest now</b>"]
+    for model, sold in cfg.GPU_SOLD.items():
+        if not model.startswith(brand + " "):
+            continue
+        limit = gpu_limit(model)
+        limit = min(limit, state["limits"].get(brand.lower(), limit))
+        now = [s for s in state["ads"].values() if s.get("v") == model and s.get("p") and not s.get("gone") and datetime.fromisoformat(s["l"]) > NOW - timedelta(days=14)]
+        line = f"• {model}: {euro(limit)} / {euro(sold)}"
+        if now:
+            s = min(now, key=lambda s: s["p"])
+            line += f" / <a href=\"{html.escape(s['u'])}\">{euro(s['p'])}</a>{' 🔥' if s['p'] <= limit else ''}, {html.escape(s['r'])}"
+        out.append(line)
     return "\n".join(out)
 
 
@@ -527,6 +563,9 @@ def handle_commands(state):
             send(show_list(state))
         elif cmd == "deals":
             send(show_deals(state))
+        elif cmd == "gpu":
+            send(show_gpus(state, "RTX"))
+            send(show_gpus(state, "RX"))
         elif cmd == "max" and len(args) == 2 and args[0] in ids and args[1].isdigit() and int(args[1]) > 0:
             state["limits"][args[0]] = int(args[1])
             send(f"Limit for <b>{args[0]}</b> is now {euro(int(args[1]))}.")
@@ -544,7 +583,7 @@ def handle_commands(state):
 # ---------------------------------------------------------------- one check
 
 def load_state():
-    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={}, vita=None, bn_new=None, bn_full=None, bn_last=0)
+    base = dict(ads={}, offset=0, limits={}, off=[], skip=[], ready=[], empty={}, warned={}, vita=None, bn_new=None, bn_full=None, bn_last=0, gpu=None)
     try:
         base.update(json.loads(STATE_FILE.read_text("utf-8")))
     except FileNotFoundError:
@@ -679,7 +718,7 @@ def check_page(page, state, report):
                 if old is None:
                     seen[ad["id"]] = dict(t=NOW.isoformat(), l=NOW.isoformat())
                 else:
-                    old["l"] = NOW.isoformat()
+                    seen[ad["id"]] = dict(t=old["t"], l=NOW.isoformat())
                 continue
             new, dropped = remember(ad, info, seen)
             if new or dropped:
@@ -699,8 +738,12 @@ def check_page(page, state, report):
 def wanted(ad, info, dropped, state):
     if info["item"]["id"] in state["off"] or any(w in ad["title"].lower() for w in state["skip"]):
         return False
+    usual = compare(ad, info, state["ads"])["usual"]
     if info["limit"] and ad["price"] > info["limit"]:
-        return False
+        # A graphics card may also be clearly cheaper than the others here, if it's not above what it really sells for.
+        cheap_here = info["sold"] and usual and ad["price"] <= min(info["sold"], info["custom"] or info["sold"], usual * (100 - cfg.GPU_BELOW) / 100)
+        if not cheap_here:
+            return False
     km, near = distance(ad["region"])
     if ad.get("shop"):
         near = True  # delivered all over Latvia
@@ -708,15 +751,7 @@ def wanted(ad, info, dropped, state):
         if ad["region"]:
             return False  # too far away
         near = True  # no place given, better to show it
-    usual = compare(ad, info, state["ads"])["usual"]
-    under_usual = (usual - ad["price"]) / usual * 100 if usual else None
-    if info["item"].get("only_if_below_usual"):
-        if under_usual is None or under_usual < info["item"]["only_if_below_usual"]:
-            return False
-    if near:
-        return True
-    under_limit = (info["limit"] - ad["price"]) / info["limit"] * 100 if info["limit"] else 0
-    return under_limit >= GOOD_UNDER_LIMIT or (under_usual or 0) >= GOOD_UNDER_USUAL
+    return near or is_great(ad["price"], info, usual)
 
 
 def main():
@@ -804,6 +839,11 @@ def run(state):
         else:
             lines += ["", "Nothing there is within your limits right now."]
         send("\n".join(lines + (["", HELP] if was_new else [])))
+
+    if state["gpu"] != cfg.GPU_DATE and cfg.GPUS in state["ready"] and not blocked:
+        state["gpu"] = cfg.GPU_DATE  # new limits: show once what is within them already
+        send(show_gpus(state, "RTX"))
+        send(show_gpus(state, "RX"))
 
     broken = [p.split("/")[-1] for p, n in state["empty"].items() if n >= 3 and p in [*pages, *SHOPS]]
     if broken:

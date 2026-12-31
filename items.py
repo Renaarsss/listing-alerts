@@ -41,6 +41,23 @@ OLED_CODES = (r"\b\d{2}g[rs]9[56]|\b\d{2}gx[79]\d{2}|\bg6[01]sd|\bg8[015]s[bdf]\
 
 HELLO = "Sveiki! Vai {} vēl ir pieejams? "
 
+# What each card really sells for used, in euros: middle price of finished eBay sales in Europe and the US,
+# 30 days up to 30.12.2026 (pcprice.watch). Lines with "guess" had no sales data of their own.
+GPU_DATE = "Dec 2026"
+GPU_SOLD = {
+    "RTX 5090": 6376, "RTX 5080": 1917, "RTX 5070 Ti": 1387, "RTX 5070": 866, "RTX 5060 Ti 16GB": 764, "RTX 5060 Ti 8GB": 512,
+    "RTX 4090": 3086, "RTX 4080": 1189, "RTX 4070 Ti Super": 1007, "RTX 4070 Ti": 775, "RTX 4070 Super": 721, "RTX 4070": 654,
+    "RTX 3090": 1540, "RTX 3080 Ti": 620, "RTX 3080": 486,
+    "RTX 4080 Super": 1295,   # guess: 9% above the 4080, as in US sales
+    "RTX 3090 Ti": 1715,      # guess: 11% above the 3090, as in US sales
+    "RX 9070 XT": 951, "RX 9070": 815, "RX 9060 XT 16GB": 637, "RX 7900 XTX": 1204, "RX 7900 XT": 828, "RX 7800 XT": 642,
+    "RX 6900 XT": 582, "RX 6800 XT": 508,
+    "RX 9070 GRE": 690, "RX 9060 XT 8GB": 530,  # guess: 11% below the price of a new one
+    "RX 6950 XT": 638,        # guess: 10% above the 6900 XT, as in US sales
+    "RX 9060 GRE": 470, "RX 9060": 450,         # guess: a bit below the 9060 XT 8GB
+}
+GPU_BELOW = 15  # alert when a card is at least this many % below what it sells for
+
 ITEMS = [
     dict(
         id="ps5", name="PlayStation 5", max=500, pages=[CONSOLES],
@@ -124,16 +141,18 @@ ITEMS = [
         check="burn-in on a grey picture, dead pixels, warranty papers",
         ask=HELLO.format("monitors") + "Vai ir izdegumi vai beigti pikseļi, un cik ilgi vēl ir garantija? Kāds ir precīzs modelis? Paldies!",
     ),
-    # Graphics cards have no fixed limits here. They only alert when clearly cheaper than the same model usually is.
+    # Graphics cards take their limits from GPU_SOLD above.
     dict(
-        id="rtx", name="RTX graphics card", max=1500, pages=[GPUS], only_if_below_usual=15,
-        match=r"\b(rtx ?-?|geforce ?)?(30[89]0|40[6-9]0|50[6-9]0)\b|rtx ?-?(30[89]0|40[6-9]0|50[6-9]0)", gpu="RTX", shop_skip=LAPTOP,
+        id="rtx", name="RTX graphics card", max=None, pages=[GPUS], gpu="RTX", shop_skip=LAPTOP,
+        shop_match=r"(rtx|geforce)\D{0,15}(30[89]0|40[789]0|50[6-9]0)(?!\d)",
+        match=r"(?<!\d)(30[89]0|40[789]0|50[6-9]0)(?!\d)",
         check="run a game or FurMark for 10 minutes, temperatures, no coil whine or artefacts",
         ask=HELLO.format("videokarte").replace("pieejams", "pieejama") + "Vai tā ir remontēta vai izmantota rakšanai? Vai varēšu redzēt to darbībā? Vai ir garantija? Paldies!",
     ),
     dict(
-        id="rx", name="Radeon graphics card", max=800, pages=[GPUS], only_if_below_usual=15,
-        match=r"\brx ?-?(68|69|77|78|79|90)\d0|radeon.*\b(68|69|77|78|79|90)[5-9]0\b", gpu="RX", shop_skip=LAPTOP,
+        id="rx", name="Radeon graphics card", max=None, pages=[GPUS], gpu="RX", shop_skip=LAPTOP,
+        shop_match=r"(\brx|radeon)\D{0,15}(6800|69[05]0|7800|7900|90[67]0)(?!\d)",
+        match=r"(?<!\d)(6800|69[05]0|7800|7900|90[67]0)(?!\d)",
         check="run a game or FurMark for 10 minutes, temperatures, no artefacts",
         ask=HELLO.format("videokarte").replace("pieejams", "pieejama") + "Vai tā ir remontēta vai izmantota rakšanai? Vai varēšu redzēt to darbībā? Vai ir garantija? Paldies!",
     ),
